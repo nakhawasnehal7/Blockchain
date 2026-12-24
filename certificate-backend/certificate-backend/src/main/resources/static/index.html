@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificate verifier</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg:#eef1ee; --paper:#fbfcfa; --ink:#16233b; --muted:#5a6578; --line:#c3cbc6;
+  --ok:#17704f; --ok-bg:#dff1e8; --bad:#a4281f; --bad-bg:#f8e1de; --warn:#7a4f00; --warn-bg:#f6ecd2;
+  --serif:"Spectral", Georgia, "Times New Roman", serif;
+  --sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#0f1624; --paper:#172036; --ink:#e8edf6; --muted:#9aa6bb; --line:#33405e;
+    --ok:#6fdcaa; --ok-bg:#12372b; --bad:#ff9a91; --bad-bg:#3d1a18; --warn:#f0c15a; --warn-bg:#3a2d0c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 var(--sans); }
+main { max-width:720px; margin:0 auto; padding:48px 20px 72px; }
+h1 { font:700 2.4rem/1.1 var(--serif); margin:0 0 8px; }
+h2 { font:700 1.25rem/1.25 var(--serif); margin:0 0 6px; }
+p { margin:0 0 8px; }
+.lede { color:var(--muted); margin-bottom:28px; max-width:56ch; }
+
+[role=tablist] { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:24px; }
+[role=tab] { font:500 1rem var(--sans); color:var(--muted); background:none; border:0; border-bottom:3px solid transparent;
+  padding:10px 14px; margin-bottom:-1px; cursor:pointer; }
+[role=tab][aria-selected=true] { color:var(--ink); border-bottom-color:var(--ink); }
+:focus-visible { outline:3px solid #2f6fed; outline-offset:2px; }
+
+.dropzone { display:block; text-align:center; padding:44px 20px; cursor:pointer; background:var(--paper);
+  border:5px double var(--ink); outline-offset:6px; transition:background .15s; }
+.dropzone:hover, .dropzone.over { background:var(--ok-bg); }
+.dropzone strong { display:block; font:700 1.35rem var(--serif); margin-bottom:4px; }
+.dropzone span { color:var(--muted); }
+.dropzone input { position:absolute; opacity:0; width:1px; height:1px; }
+.dropzone:focus-within { outline:3px solid #2f6fed; }
+
+.divider { text-align:center; color:var(--muted); margin:22px 0 14px; }
+form.row { display:flex; gap:8px; flex-wrap:wrap; }
+input[type=text], input[type=file] { flex:1 1 260px; min-width:0; font:inherit; color:var(--ink); background:var(--paper);
+  border:1px solid var(--line); padding:10px 12px; border-radius:3px; }
+button.btn { font:600 1rem var(--sans); background:var(--ink); color:var(--paper); border:0; border-radius:3px;
+  padding:10px 18px; cursor:pointer; }
+button.btn:disabled { opacity:.55; cursor:progress; }
+button.ghost { font:500 .9rem var(--sans); background:none; color:var(--ink); border:1px solid var(--line);
+  border-radius:3px; padding:5px 10px; cursor:pointer; }
+
+section.tool { background:var(--paper); border:1px solid var(--line); padding:20px; margin-bottom:18px; }
+section.tool > p { color:var(--muted); }
+.note { font-size:.9rem; color:var(--muted); border-left:3px solid var(--line); padding-left:12px; margin-bottom:20px; }
+
+.out { margin-top:20px; }
+.status { color:var(--muted); }
+.verdict { display:flex; gap:16px; align-items:flex-start; padding:20px; border:1px solid currentColor; }
+.verdict.ok { color:var(--ok); background:var(--ok-bg); }
+.verdict.bad { color:var(--bad); background:var(--bad-bg); }
+.verdict.warn { color:var(--warn); background:var(--warn-bg); }
+.verdict > div { min-width:0; color:var(--ink); }
+.verdict h2 { color:inherit; }
+.seal { flex:none; width:54px; height:54px; border:3px double currentColor; border-radius:50%; display:grid;
+  place-items:center; font:700 1.6rem var(--serif); transform:rotate(-8deg); }
+.verdict h2 { color:inherit; }
+.verdict.ok h2 { color:var(--ok); } .verdict.bad h2 { color:var(--bad); } .verdict.warn h2 { color:var(--warn); }
+.meta { font-size:.88rem; color:var(--muted); }
+code { font:.82rem ui-monospace, Consolas, monospace; word-break:break-all; color:var(--ink); }
+[hidden] { display:none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Certificate verifier</h1>
+  <p class="lede">Check a certificate against its record on the blockchain. Any change to the file, even one character, makes it fail.</p>
+
+  <div role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-verify" aria-selected="true" aria-controls="panel-verify">Verify a certificate</button>
+    <button role="tab" id="tab-issuer" aria-selected="false" aria-controls="panel-issuer">Issuer tools</button>
+  </div>
+
+  <!-- Verify -->
+  <div role="tabpanel" id="panel-verify" aria-labelledby="tab-verify">
+    <label class="dropzone" id="dropzone">
+      <strong>Drop a certificate PDF here</strong>
+      <span id="drop-hint">or click to choose a file</span>
+      <input type="file" id="verify-file">
+    </label>
+
+    <p class="divider">Have the certificate hash instead?</p>
+    <form class="row" id="hash-form">
+      <input type="text" id="hash-input" placeholder="0x followed by 64 characters" aria-label="Certificate hash" required>
+      <button class="btn" type="submit">Check hash</button>
+    </form>
+
+    <div class="out" id="verify-out" aria-live="polite"></div>
+  </div>
+
+  <!-- Issuer tools -->
+  <div role="tabpanel" id="panel-issuer" aria-labelledby="tab-issuer" hidden>
+    <p class="note">These actions are signed by the issuer and admin keys configured on the server. Add a login before using them outside local development.</p>
+
+    <section class="tool">
+      <h2>Issue a certificate</h2>
+      <p>The file's fingerprint is recorded on the blockchain. The file itself is not stored.</p>
+      <form class="row" id="issue-form">
+        <input type="file" id="issue-file" aria-label="Certificate file" required>
+        <button class="btn" type="submit">Issue certificate</button>
+      </form>
+      <div class="out" id="issue-out" aria-live="polite"></div>
+    </section>
+
+    <section class="tool">
+      <h2>Revoke a certificate</h2>
+      <p>Revoked certificates stay on record but verify as revoked. This cannot be undone.</p>
+      <form class="row" id="revoke-form">
+        <input type="text" id="revoke-hash" placeholder="Certificate hash" aria-label="Certificate hash to revoke" required>
+        <button class="btn" type="submit">Revoke certificate</button>
+      </form>
+      <div class="out" id="revoke-out" aria-live="polite"></div>
+    </section>
+
+    <section class="tool">
+      <h2>Approve an issuer</h2>
+      <p>Only the contract owner can approve an institution's wallet address.</p>
+      <form class="row" id="issuer-form">
+        <input type="text" id="issuer-address" placeholder="Wallet address, 0x…" aria-label="Issuer wallet address" required>
+        <button class="btn" type="submit">Approve issuer</button>
+      </form>
+      <div class="out" id="issuer-out" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+
+  // Build DOM nodes with textContent only, so server text can never inject HTML.
+  function h(tag, attrs = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    n.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+    return n;
+  }
+
+  async function api(path, options) {
+    const res = await fetch(path, options);
+    let body = null;
+    try { body = await res.json(); } catch (_) { /* no JSON body */ }
+    if (!res.ok) throw new Error((body && body.error) || `Request failed (${res.status})`);
+    return body;
+  }
+
+  async function run(button, label, task) {
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    try { await task(); } finally { button.disabled = false; button.textContent = original; }
+  }
+
+  const VERDICTS = {
+    VALID:     { cls: 'ok',   mark: '✓', title: 'Valid certificate',   text: 'This file matches a certificate issued on the blockchain.' },
+    REVOKED:   { cls: 'bad',  mark: '✕', title: 'Certificate revoked', text: 'This certificate was issued, but its issuer has since revoked it.' },
+    NOT_FOUND: { cls: 'warn', mark: '?', title: 'No record found',     text: 'No certificate matches this file. It was never issued here, or the file has been changed.' }
+  };
+
+  function card(cls, mark, title, ...lines) {
+    return h('div', { class: 'verdict ' + cls },
+      h('span', { class: 'seal', 'aria-hidden': 'true' }, mark),
+      h('div', {}, h('h2', {}, title), ...lines));
+  }
+
+  function showVerdict(target, d) {
+    const v = VERDICTS[d.status];
+    const lines = [h('p', {}, v.text)];
+    if (d.exists) {
+      lines.push(h('p', { class: 'meta' }, 'Issued by ', h('code', {}, d.issuer),
+        ' on ' + new Date(d.issuedAt).toLocaleString()));
+    }
+    lines.push(h('p', { class: 'meta' }, 'File fingerprint ', h('code', {}, d.certificateHash)));
+    target.replaceChildren(card(v.cls, v.mark, v.title, ...lines));
+  }
+
+  function showError(target, message) {
+    target.replaceChildren(card('bad', '!', 'That did not work', h('p', {}, message)));
+  }
+
+  function showStatus(target, text) {
+    target.replaceChildren(h('p', { class: 'status' }, text));
+  }
+
+  // ----- Tabs -----
+  $$('[role=tab]').forEach((tab) => tab.addEventListener('click', () => {
+    $$('[role=tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    $$('[role=tabpanel]').forEach((p) => { p.hidden = p.id !== tab.getAttribute('aria-controls'); });
+  }));
+
+  // ----- Verify by file -----
+  async function verifyFile(file) {
+    const out = $('#verify-out');
+    $('#drop-hint').textContent = file.name;
+    showStatus(out, 'Checking ' + file.name + '…');
+    const fd = new FormData();
+    fd.append('file', file);
+    try { showVerdict(out, await api('/api/certificates/verify', { method: 'POST', body: fd })); }
+    catch (e) { showError(out, e.message); }
+  }
+
+  const zone = $('#dropzone');
+  $('#verify-file').addEventListener('change', (e) => { if (e.target.files[0]) verifyFile(e.target.files[0]); });
+  ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
+  zone.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) verifyFile(f); });
+
+  // ----- Verify by hash -----
+  $('#hash-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('#verify-out');
+    const hash = $('#hash-input').value.trim();
+    await run(e.submitter, 'Checking…', async () => {
+      try { showVerdict(out, await api('/api/certificates/' + encodeURIComponent(hash))); }
+      catch (err) { showError(out, err.message); }
+    });
+  });
+
+  // ----- Issue -----
+  $('#issue-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('#issue-out');
+    const file = $('#issue-file').files[0];
+    if (!file) return;
+    await run(e.submitter, 'Issuing…', async () => {
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const r = await api('/api/certificates/issue', { method: 'POST', body: fd });
+        const copy = h('button', { class: 'ghost', type: 'button' }, 'Copy hash');
+        copy.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(r.certificateHash);
+          copy.textContent = 'Copied';
+        });
+        out.replaceChildren(card('ok', '✓', 'Certificate issued',
+          h('p', {}, 'Recorded in block ' + r.blockNumber + '. Keep the hash to verify it later.'),
+          h('p', { class: 'meta' }, 'File fingerprint ', h('code', {}, r.certificateHash)),
+          h('p', { class: 'meta' }, 'Transaction ', h('code', {}, r.txHash)),
+          copy));
+      } catch (err) { showError(out, err.message); }
+    });
+  });
+
+  // ----- Revoke -----
+  $('#revoke-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('#revoke-out');
+    const hash = $('#revoke-hash').value.trim();
+    if (!confirm('Revoke this certificate? This cannot be undone.')) return;
+    await run(e.submitter, 'Revoking…', async () => {
+      try {
+        const r = await api('/api/certificates/' + encodeURIComponent(hash) + '/revoke', { method: 'POST' });
+        out.replaceChildren(card('ok', '✓', 'Certificate revoked',
+          h('p', {}, 'Recorded in block ' + r.blockNumber + '.'),
+          h('p', { class: 'meta' }, 'Transaction ', h('code', {}, r.txHash))));
+      } catch (err) { showError(out, err.message); }
+    });
+  });
+
+  // ----- Approve issuer -----
+  $('#issuer-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('#issuer-out');
+    const address = $('#issuer-address').value.trim();
+    await run(e.submitter, 'Approving…', async () => {
+      try {
+        const r = await api('/api/admin/issuers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address })
+        });
+        out.replaceChildren(card('ok', '✓', 'Issuer approved',
+          h('p', {}, 'Recorded in block ' + r.blockNumber + '.'),
+          h('p', { class: 'meta' }, 'Transaction ', h('code', {}, r.txHash))));
+      } catch (err) { showError(out, err.message); }
+    });
+  });
+})();
+</script>
+</body>
+</html>

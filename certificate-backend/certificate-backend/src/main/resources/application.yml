@@ -1,0 +1,17 @@
+server:
+  port: 8080
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+chain:
+  rpc-url: ${CHAIN_RPC_URL:http://127.0.0.1:8545}
+  chain-id: ${CHAIN_ID:31337}
+  contract-address: ${CHAIN_CONTRACT_ADDRESS:0x5FbDB2315678afecb367f032d93F642f64180aa3}
+  # Defaults below are Hardhat's PUBLIC test keys (Account #0 and #1). Local development only.
+  # For Sepolia or anything real, override with environment variables and never commit real keys.
+  admin-private-key: ${CHAIN_ADMIN_PRIVATE_KEY:0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}
+  issuer-private-key: ${CHAIN_ISSUER_PRIVATE_KEY:0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d}
