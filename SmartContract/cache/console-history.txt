@@ -1,0 +1,6 @@
+await registry.verifyCertificate(hash);
+await registry.connect(issuer).issueCertificate(hash);
+const hash = ethers.sha256(ethers.toUtf8Bytes("my first certificate"));
+await registry.addIssuer(issuer.address);
+const [owner, issuer] = await ethers.getSigners();
+const registry = await ethers.getContractAt("CertificateRegistry", "0x5FbDB2315678afecb367f032d93F642f64180aa3");
